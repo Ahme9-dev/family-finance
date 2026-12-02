@@ -71,15 +71,15 @@ async function api(path,o={}){const t=await tok();let r;try{r=await tf(SB_URL+'/
 function merge(rows){let ch=0;const byK={};for(const[f,k]of Object.entries(KM))byK[k]=f;
  rows.forEach(r=>{const f=byK[r.kind];if(!f)return;const arr=S[f],i=arr.findIndex(x=>x.id==r.id),ct=S._tomb.find(t=>t.kind==r.kind&&t.id==r.id),lu=i>=0?arr[i]._u||0:ct?ct._u:0;
   if(lu>=r.updated_at)return;ch++;S._tomb=S._tomb.filter(t=>!(t.kind==r.kind&&t.id==r.id));
-  if(r.deleted){if(i>=0)arr.splice(i,1)}else{const rec={...r.data,id:r.id};rec._h=hsh(rec);rec._u=r.updated_at;if(i>=0)arr[i]=rec;else arr.push(rec)}});return ch}
+  if(r.deleted){if(i>=0)arr.splice(i,1)}else{const rec={...r.data,id:r.id};rec._h=hsh(rec);rec._u=r.updated_at;rec._s=r.updated_at;if(i>=0)arr[i]=rec;else arr.push(rec)}});return ch}
+async function post(b){for(let i=0;;i++){try{return await api('records',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify(b)})}catch(e){if(i>=2||/^[45]/.test(e.message))throw e;await new Promise(r=>setTimeout(r,1200*(i+1)))}}}
 async function sync(m){if(syncing||!sess())return;syncing=true;let ch=0;
  try{cmsg='Синхронизация…';{const e0=$('#cs');if(e0)e0.textContent=cmsg}let rows=[],off=0;for(;;){const p=await api('records?select=*&order=kind.asc,id.asc&limit=1000&offset='+off);rows=rows.concat(p);if(p.length<1000)break;off+=1000}
   stamp();if(S._fresh&&rows.length&&!S.ops.length&&!S.pay.length&&!S.loans.length&&!S.goals.length){S.acc=[];S.cat=[]}
   S._fresh=false;ch=merge(rows);const cur={};for(const[f,k]of Object.entries(KM))cur[k]=S[f].map(r=>r.id);S._ids=cur;
-  const pu=[],pv=S._push||0;for(const[f,k]of Object.entries(KM))S[f].forEach(r=>{if((r._u||0)>pv){const d={...r};delete d._u;delete d._h;pu.push({kind:k,id:r.id,data:d,deleted:false,updated_at:r._u})}});
-  S._tomb.forEach(t=>{if(t._u>pv)pu.push({kind:t.kind,id:t.id,data:{},deleted:true,updated_at:t._u})});
-  for(let i=0;i<pu.length;i+=300)await api('records',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify(pu.slice(i,i+300))});
-  if(pu.length)S._push=Math.max(pv,...pu.map(x=>x.updated_at));localStorage.setItem('ff1',JSON.stringify(S));if(m)await new Promise(r=>setTimeout(r,700));cmsg='Синхронизировано в '+new Date().toLocaleTimeString('ru-RU')+'. Записей в облаке до отправки: '+rows.length+', получено изменений: '+ch+', отправлено: '+pu.length+(pu.length||ch?'':'. Всё актуально.')}
+  const pu=[],ref=[];for(const[f,k]of Object.entries(KM))S[f].forEach(r=>{if(r._u!==r._s){const d={};for(const x in r)if(x[0]!='_')d[x]=r[x];pu.push({kind:k,id:r.id,data:d,deleted:false,updated_at:r._u});ref.push(r)}});
+  S._tomb.forEach(t=>{if(t._u!==t._s){pu.push({kind:t.kind,id:t.id,data:{},deleted:true,updated_at:t._u});ref.push(t)}});
+  for(let i=0;i<pu.length;i+=50){await post(pu.slice(i,i+50));ref.slice(i,i+50).forEach(r=>{r._s=r._u})}localStorage.setItem('ff1',JSON.stringify(S));if(m)await new Promise(r=>setTimeout(r,700));cmsg='Синхронизировано в '+new Date().toLocaleTimeString('ru-RU')+'. Записей в облаке до отправки: '+rows.length+', получено изменений: '+ch+', отправлено: '+pu.length+(pu.length||ch?'':'. Всё актуально.')}
  catch(e){cmsg='Ошибка синхронизации: '+(e.name=='AbortError'?'нет ответа от облака, проверь интернет':e.message)}
  syncing=false;const el=$('#cs');if(el)el.textContent=cmsg;if(ch){const ae=document.activeElement;if(!(ae&&/INPUT|SELECT/.test(ae.tagName)))draw();backup()}}
 // ---- платежи по расписанию
